@@ -93,6 +93,14 @@ RES_ORDINANZE_2024: Dict[str, str] = {
     # aggiungi su necessità
 }
 
+# Collegamento veloce "tipo/anno" -> dizionario specifico.
+STATIC_RESOURCES: Dict[tuple, Dict[str, str]] = {
+    ("Sentenza", 2025): RES_SENTENZE_2025,
+    ("Sentenza", 2024): RES_SENTENZE_2024,
+    ("Ordinanza", 2025): RES_ORDINANZE_2025,
+    ("Ordinanza", 2024): RES_ORDINANZE_2024,
+}
+
 # === Risoluzione dinamica resource_id (2010–2025) ===
 PACKAGE_SEARCH = "https://openga.giustizia-amministrativa.it/api/3/action/package_search"
 
@@ -173,6 +181,21 @@ SUFFISSI_PER_TIPO: Dict[str, List[str]] = {
     "Ordinanza": ["05", "15", "18", "27", "01"],
 }
 
+
+def _is_placeholder_resource_id(rid: str) -> bool:
+    return "DUMMY" in rid.upper() or "REPLACE" in rid.upper()
+
+
+def _prime_cache_with_static_resources() -> None:
+    for (tipo, anno), mapping in STATIC_RESOURCES.items():
+        for schema, rid in mapping.items():
+            if rid and not _is_placeholder_resource_id(rid):
+                RES_CACHE.setdefault((tipo, anno, schema), rid)
+
+
+_prime_cache_with_static_resources()
+
+
 def suffisso_da_tipologia(rec: dict, tipo_richiesto: str) -> List[str]:
     """Restituisce una lista ordinata di suffissi plausibili a partire dal campo TIPO_PROVVEDIMENTO del dataset."""
     tp = (rec.get("TIPO_PROVVEDIMENTO") or "").lower()
@@ -249,6 +272,12 @@ def resource_id_for(schema: str, anno: int, tipo: str) -> Optional[str]:
         return None
     if not (2010 <= y <= 2025):
         return None
+    static_map = STATIC_RESOURCES.get((tipo, y))
+    if static_map:
+        rid = static_map.get(schema)
+        if rid and not _is_placeholder_resource_id(rid):
+            RES_CACHE.setdefault((tipo, y, schema), rid)
+            return rid
     return find_resource_id(schema, y, tipo)
 
 
